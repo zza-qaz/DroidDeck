@@ -35,6 +35,7 @@ class StoreDownloadService : Service() {
         super.onCreate()
         instance = this
         channels(this)
+        DownloadCapsule.attach(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -63,6 +64,7 @@ class StoreDownloadService : Service() {
     }
 
     override fun onDestroy() {
+        DownloadCapsule.detach()
         releaseLocks()
         if (instance === this) instance = null
         super.onDestroy()
@@ -112,6 +114,7 @@ class StoreDownloadService : Service() {
     private fun refresh() {
         locks()
         runCatching { (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(ID, build()) }
+        DownloadCapsule.update()
     }
 
     @SuppressLint("WakelockTimeout")
@@ -207,6 +210,18 @@ class StoreDownloadService : Service() {
 
         fun tick() {
             instance?.refresh()
+        }
+
+        fun pauseOverlay(context: Context, key: String) = overlayAction(context, ACTION_PAUSE, key)
+
+        fun cancelOverlay(context: Context, key: String) = overlayAction(context, ACTION_DELETE, key)
+
+        private fun overlayAction(context: Context, action: String, key: String) {
+            val app = context.applicationContext
+            val i = Intent(app, StoreDownloadService::class.java).setAction(action).putExtra(EXTRA_KEY, key)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) app.startForegroundService(i) else app.startService(i)
+            }.onFailure { Log.w(TAG, "overlay action failed: ${it.message}") }
         }
 
         fun sync(context: Context) {
